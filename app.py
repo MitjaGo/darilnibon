@@ -1,17 +1,20 @@
 # -*- coding: utf-8 -*-
 """
 Darilni bon – Adria Resort Ankaran
-Streamlit aplikacija: vpis podatkov -> bon za obojestranski tisk na A4.
+Streamlit aplikacija: izbira jezika + vpis podatkov -> bon za obojestranski tisk na A4.
 
 V repozitoriju naj bodo (v isti mapi kot app.py):
-    bon_spredaj.png   (prva stran – "Darilni bon")
-    bon_zadaj.png     (druga stran – "Resort adria ankaran")
+    bon_spredaj.png      / bon_zadaj.png        (SLO)
+    bon_spredaj-ENG.png  / bon_zadaj-ENG.png    (ENG)
+    bon_spredaj-ITA.png  / bon_zadaj-ITA.png    (ITA)
+    bon_spredaj-GER.png  / bon_zadaj-GER.png    (GER)
     fonts/Poppins-Regular.ttf   (neobvezno – če ga ni, ga aplikacija prenese sama)
 
 requirements.txt:
     streamlit
     pillow
     reportlab
+    numpy
 """
 
 import io
@@ -19,6 +22,7 @@ import urllib.request
 from datetime import date, timedelta
 from pathlib import Path
 
+import numpy as np
 import streamlit as st
 from PIL import Image, ImageDraw, ImageFont
 from reportlab.lib.pagesizes import A4
@@ -30,27 +34,37 @@ from reportlab.pdfgen import canvas
 # Nastavitve
 # ---------------------------------------------------------------------------
 BASE_DIR = Path(__file__).parent
-FRONT_FILE = BASE_DIR / "bon_spredaj.png"
-BACK_FILE = BASE_DIR / "bon_zadaj.png"
 FONT_DIR = BASE_DIR / "fonts"
 FONT_FILE = FONT_DIR / "Poppins-Regular.ttf"
 FONT_URL = "https://github.com/google/fonts/raw/main/ofl/poppins/Poppins-Regular.ttf"
 
+# Jeziki bona -> (prva stran, zadnja stran)
+LANGUAGES = {
+    "SLO – slovenščina": ("bon_spredaj.png", "bon_zadaj.png"),
+    "ENG – angleščina": ("bon_spredaj-ENG.png", "bon_zadaj-ENG.png"),
+    "ITA – italijanščina": ("bon_spredaj-ITA.png", "bon_zadaj-ITA.png"),
+    "GER – nemščina": ("bon_spredaj-GER.png", "bon_zadaj-GER.png"),
+}
+
 # Barva besedila – enaka kot napisi "ZA:", "VREDNOST:" ... na bonu
 TEXT_COLOR = (59, 42, 42)
 
-# Položaji polj, izmerjeni na predlogi velikosti 1748 x 1240 px.
-# x = začetek besedila, y = osnovna črta besedila, x_end = konec črte
+# Položaji polj, izmerjeni na slovenski predlogi (1748 x 1240 px).
+#   x      = začetek besedila (rezervna vrednost, če zaznavanje ne uspe)
+#   y      = osnovna črta besedila
+#   line_x0, x_end = začetek in konec črte
+#   line_y = višina črte
 REF_W, REF_H = 1748, 1240
 FIELDS = {
-    "za":       {"x": 268,  "y": 688, "x_end": 1575},
-    "vrednost": {"x": 440,  "y": 826, "x_end": 872},
-    "veljaven": {"x": 1328, "y": 830, "x_end": 1580},
-    "stevilka": {"x": 540,  "y": 968, "x_end": 1580},
+    "za":       {"x": 268,  "y": 688, "line_x0": 166,  "x_end": 1575, "line_y": 703},
+    "vrednost": {"x": 440,  "y": 826, "line_x0": 170,  "x_end": 872,  "line_y": 840},
+    "veljaven": {"x": 1328, "y": 830, "line_x0": 1003, "x_end": 1580, "line_y": 842},
+    "stevilka": {"x": 540,  "y": 968, "line_x0": 170,  "x_end": 1580, "line_y": 983},
 }
-FONT_SIZE_REF = 46  # velikost pisave pri širini 1748 px (enaka kot napisi)
+FONT_SIZE_REF = 46   # velikost pisave pri širini 1748 px (enaka kot napisi)
+LABEL_GAP_REF = 28   # razmik med napisom (npr. "ZA:") in vpisanim besedilom
 
-# A4 pokončno, bon = zgornja polovica (210 x 148,5 mm)
+# A4 pokončno, bon = polovica lista (210 x 148,5 mm)
 PAGE_W, PAGE_H = A4
 HALF_H = PAGE_H / 2
 
@@ -82,7 +96,7 @@ def load_font(size):
     return ImageFont.load_default(size=size)
 
 
-def load_template(path, uploaded):
+def load_template(path, uploaded=None):
     if uploaded is not None:
         return Image.open(uploaded).convert("RGB")
     if path.exists():
@@ -95,9 +109,33 @@ def format_eur(value):
     return f"{s} €"
 
 
-def fill_front(img, za, vrednost, veljaven, stevilka):
-    """Na prvo stran vpiše podatke."""
+def detect_text_start(gray, f, sx, sy):
+    """
+    Poišče, kje se na predlogi konča napis (npr. "ZA:", "FOR:", "FÜR:")
+    nad črto, in vrne x, kjer naj se začne vpisano besedilo.
+    Tako besedilo pravilno sede na črto v vsakem jeziku.
+    """
+    h, w = gray.shape
+    y0 = max(0, int((f["line_y"] - 75) * sy))
+    y1 = int((f["line_y"] - 8) * sy)
+    x0 = max(0, int((f["line_x0"] - 10) * sx))
+    x1 = min(w, int(f["x_end"] * sx))
+    band = gray[y0:y1, x0:x1]
+    dark_cols = np.where((band < 110).sum(axis=0) >= 3)[0]
+    if dark_cols.size == 0:
+        return None
+    label_end = x0 + dark_cols.max()
+    start = label_end + LABEL_GAP_REF * sx
+    # varovalo: napis ne sme pojesti skoraj cele črte
+    if start > (f["x_end"] * sx) - 80 * sx:
+        return None
+    return start
+
+
+def fill_front(img, za, vrednost, veljaven, stevilka, auto_detect=True):
+    """Na prvo stran vpiše podatke. SLO uporablja izmerjene položaje, ostali jeziki samodejno zaznavanje."""
     img = img.copy()
+    gray = np.asarray(img.convert("L"))
     draw = ImageDraw.Draw(img)
     sx = img.width / REF_W
     sy = img.height / REF_H
@@ -108,7 +146,8 @@ def fill_front(img, za, vrednost, veljaven, stevilka):
         if not text:
             continue
         f = FIELDS[key]
-        x, y, x_end = f["x"] * sx, f["y"] * sy, f["x_end"] * sx
+        x = (detect_text_start(gray, f, sx, sy) if auto_detect else None) or f["x"] * sx
+        y, x_end = f["y"] * sy, f["x_end"] * sx
         size = base_size
         font = load_font(size)
         # Če je besedilo predolgo za črto, se pisava zmanjša
@@ -133,15 +172,12 @@ def draw_cut_marks(c, top_half):
     y0 = HALF_H if top_half else 0
     y1 = PAGE_H if top_half else HALF_H
     cut_y = HALF_H
-    # glavna črta na polovici lista
     dashed_line(c, 0, cut_y, PAGE_W, cut_y)
-    # okvir bona (rob lista; viden, če tiskalnik tiska brez robov)
     inset = 0.5 * mm
     dashed_line(c, inset, y0, inset, y1)
     dashed_line(c, PAGE_W - inset, y0, PAGE_W - inset, y1)
     edge_y = (PAGE_H - inset) if top_half else inset
     dashed_line(c, 0, edge_y, PAGE_W, edge_y)
-    # škarje
     c.saveState()
     c.setFillColorRGB(0.45, 0.45, 0.45)
     c.setFont("Helvetica", 7)
@@ -207,14 +243,21 @@ def to_png_bytes(img):
 st.set_page_config(page_title="Darilni bon – Adria Ankaran", page_icon="🎁", layout="centered")
 st.title("🎁 Darilni bon – Adria Resort Ankaran")
 
-front_up = back_up = None
-if not FRONT_FILE.exists() or not BACK_FILE.exists():
-    st.warning("Predlogi bona nista najdeni v repozitoriju (bon_spredaj.png, bon_zadaj.png). Naložite ju tukaj:")
-    front_up = st.file_uploader("Prva stran (Darilni bon)", type=["png", "jpg", "jpeg"])
-    back_up = st.file_uploader("Druga stran (Resort Adria Ankaran)", type=["png", "jpg", "jpeg"])
+jezik = st.selectbox("Jezik bona", list(LANGUAGES.keys()))
+front_name, back_name = LANGUAGES[jezik]
+front_path, back_path = BASE_DIR / front_name, BASE_DIR / back_name
 
-front_tpl = load_template(FRONT_FILE, front_up)
-back_tpl = load_template(BACK_FILE, back_up)
+front_up = back_up = None
+if not front_path.exists() or not back_path.exists():
+    st.warning(
+        f"Predlogi za ta jezik nista najdeni v repozitoriju ({front_name}, {back_name}). "
+        "Naložite ju na GitHub ali ju začasno naložite tukaj:"
+    )
+    front_up = st.file_uploader(f"Prva stran ({front_name})", type=["png", "jpg", "jpeg"], key=f"f_{front_name}")
+    back_up = st.file_uploader(f"Druga stran ({back_name})", type=["png", "jpg", "jpeg"], key=f"b_{back_name}")
+
+front_tpl = load_template(front_path, front_up)
+back_tpl = load_template(back_path, back_up)
 
 with st.form("bon_form"):
     za = st.text_input("ZA: (ime in priimek)", placeholder="npr. Ana Novak")
@@ -243,7 +286,7 @@ with st.form("bon_form"):
 if submitted:
     errors = []
     if front_tpl is None or back_tpl is None:
-        errors.append("Manjkata predlogi bona.")
+        errors.append(f"Manjkata predlogi bona za izbrani jezik ({front_name}, {back_name}).")
     if not za.strip():
         errors.append("Vpišite ime in priimek (ZA).")
     if znesek <= 0:
@@ -261,21 +304,26 @@ if submitted:
             vrednost=format_eur(znesek),
             veljaven=veljaven.strftime("%d.%m.%Y"),
             stevilka=stevilka.strip(),
+            auto_detect=not jezik.startswith("SLO"),
         )
         pdf = build_pdf(front, back_tpl, position, flip)
+        lang_code = jezik.split(" ")[0]
+        safe_num = stevilka.strip().replace("/", "-").replace(" ", "_")
         st.session_state["bon"] = {
             "front": front,
+            "back": back_tpl,
             "pdf": pdf,
-            "name": f"darilni_bon_{stevilka.strip().replace('/', '-').replace(' ', '_')}",
+            "lang": jezik,
+            "name": f"darilni_bon_{safe_num}_{lang_code}",
         }
 
 if "bon" in st.session_state:
     bon = st.session_state["bon"]
-    st.success("Bon je pripravljen.")
+    st.success(f"Bon je pripravljen ({bon['lang']}).")
     st.subheader("Prva stran")
     st.image(bon["front"])
     st.subheader("Druga stran")
-    st.image(back_tpl)
+    st.image(bon["back"])
 
     st.download_button(
         "⬇️ Prenesi PDF za tisk (A4, obojestransko)",
