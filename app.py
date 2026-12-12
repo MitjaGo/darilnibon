@@ -63,6 +63,7 @@ FIELDS = {
 }
 FONT_SIZE_REF = 46   # velikost pisave pri širini 1748 px (enaka kot napisi)
 LABEL_GAP_REF = 28   # razmik med napisom (npr. "ZA:") in vpisanim besedilom
+LABEL_MAX_GAP_REF = 45  # največji presledek znotraj napisa (med besedami)
 
 # A4 pokončno, bon = polovica lista (210 x 148,5 mm)
 PAGE_W, PAGE_H = A4
@@ -124,7 +125,15 @@ def detect_text_start(gray, f, sx, sy):
     dark_cols = np.where((band < 110).sum(axis=0) >= 3)[0]
     if dark_cols.size == 0:
         return None
-    label_end = x0 + dark_cols.max()
+    # Vzame samo PRVI strnjeni napis od leve (npr. "PER:", "VOUCHER NUMBER:").
+    # Vse za večjo praznino (npr. rep okrasne črke iz naslova) se ignorira.
+    max_gap = LABEL_MAX_GAP_REF * (w / REF_W)
+    label_end = dark_cols[0]
+    for c in dark_cols[1:]:
+        if c - label_end > max_gap:
+            break
+        label_end = c
+    label_end = x0 + label_end
     start = label_end + LABEL_GAP_REF * sx
     # varovalo: napis ne sme pojesti skoraj cele črte
     if start > (f["x_end"] * sx) - 80 * sx:
