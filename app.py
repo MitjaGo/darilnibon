@@ -41,9 +41,9 @@ FONT_URL = "https://github.com/google/fonts/raw/main/ofl/poppins/Poppins-Regular
 # Jeziki bona -> (prva stran, zadnja stran)
 LANGUAGES = {
     "SLO – slovenščina": ("bon_spredaj.png", "bon_zadaj.png"),
-    "ENG – angleščina": ("bon_spredaj-ENG.png", "bon_zadaj-ENG.png"),
-    "ITA – italijanščina": ("bon_spredaj-ITA.png", "bon_zadaj-ITA.png"),
-    "GER – nemščina": ("bon_spredaj-GER.png", "bon_zadaj-GER.png"),
+    "ENG – angleščina": ("bon-spredaj-ENG.png", "bon-zadaj-ENG.png"),
+    "ITA – italijanščina": ("bon-spredaj-ITA.png", "bon-zadaj-ITA.png"),
+    "GER – nemščina": ("bon-spredaj-GER.png", "bon-zadaj-GER.png"),
 }
 
 # Barva besedila – enaka kot napisi "ZA:", "VREDNOST:" ... na bonu
