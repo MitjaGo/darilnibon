@@ -182,7 +182,7 @@ def draw_cut_marks(c, top_half):
     c.setFillColorRGB(0.45, 0.45, 0.45)
     c.setFont("Helvetica", 7)
     label_y = cut_y - 10 if top_half else cut_y + 4
-    c.drawString(8 * mm, label_y, "- - - odreži tukaj - - -")
+    c.drawString(8 * mm, label_y, "")
     c.restoreState()
 
 
@@ -268,7 +268,7 @@ with st.form("bon_form"):
         today = date.today()
         max_date = today + timedelta(days=365)
         veljaven = st.date_input(
-            "VELJAVEN DO: (največ +365 dni od danes)",
+            "VELJAVEN DO: (največ 1 leto)",
             value=max_date,
             min_value=today,
             max_value=max_date,
