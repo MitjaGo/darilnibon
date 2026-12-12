@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Darilni bon – Adria Resort Ankaran
+Darilni bon – Adria Resort
 Streamlit aplikacija: izbira jezika + vpis podatkov -> bon za obojestranski tisk na A4.
 
 V repozitoriju naj bodo (v isti mapi kot app.py):
@@ -240,8 +240,8 @@ def to_png_bytes(img):
 # ---------------------------------------------------------------------------
 # Aplikacija
 # ---------------------------------------------------------------------------
-st.set_page_config(page_title="Darilni bon – Adria Ankaran", page_icon="🎁", layout="centered")
-st.title("🎁 Darilni bon – Adria Resort Ankaran")
+st.set_page_config(page_title="Darilni bon", page_icon="🎁", layout="centered")
+st.title("🎁 Darilni bon")
 
 jezik = st.selectbox("Jezik bona", list(LANGUAGES.keys()))
 front_name, back_name = LANGUAGES[jezik]
