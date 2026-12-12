@@ -260,15 +260,15 @@ front_tpl = load_template(front_path, front_up)
 back_tpl = load_template(back_path, back_up)
 
 with st.form("bon_form"):
-    za = st.text_input("ZA: (ime in priimek)", placeholder="npr. Ana Novak")
+    za = st.text_input("ZA: (ime in priimek)", placeholder="npr. Adrianna Krof Žlikrof")
     col1, col2 = st.columns(2)
     with col1:
         znesek = st.number_input("VREDNOST: (€)", min_value=0.0, step=10.0, value=50.0, format="%.2f")
     with col2:
         veljaven = st.date_input(
             "VELJAVEN DO:",
-            value=date.today() + timedelta(days=365),
-            min_value=date.today(),
+            value=date.tomorrow() + timedelta(days=365),
+            min_value=date.tomorrow(),
             format="DD.MM.YYYY",
         )
     stevilka = st.text_input("ŠTEVILKA BONA:", placeholder="npr. 2026-001")
