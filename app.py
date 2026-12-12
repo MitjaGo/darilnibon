@@ -240,7 +240,7 @@ def to_png_bytes(img):
 # ---------------------------------------------------------------------------
 # Aplikacija
 # ---------------------------------------------------------------------------
-st.set_page_config(page_title="Darilni bon", page_icon="🎁", layout="centered")
+st.set_page_config(page_title="Darilni bon (by KSUSEK)", page_icon="🎁", layout="centered")
 st.title("🎁 Darilni bon")
 
 jezik = st.selectbox("Jezik bona", list(LANGUAGES.keys()))
