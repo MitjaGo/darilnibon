@@ -281,7 +281,7 @@ with st.form("bon_form"):
             max_value=max_date,
             format="DD.MM.YYYY",
         )
-    stevilka = st.text_input("ŠTEVILKA BONA:", placeholder="npr. 2026-001")
+    stevilka = st.text_input("ŠTEVILKA BONA:", placeholder="Št rez. 215676")
 
     with st.expander("Nastavitve tiskanja"):
         position = st.radio("Kje na listu A4 naj bo bon?", POSITIONS, horizontal=True)
