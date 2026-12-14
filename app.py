@@ -49,25 +49,28 @@ LANGUAGES = {
 # Barva besedila – enaka kot napisi "ZA:", "VREDNOST:" ... na bonu
 TEXT_COLOR = (59, 42, 42)
 
-# Položaji polj, izmerjeni na slovenski predlogi (1748 x 1240 px).
+# Položaji polj, izmerjeni na slovenski predlogi 21 x 9,9 cm (2000 x 905 px).
 #   x      = začetek besedila (rezervna vrednost, če zaznavanje ne uspe)
 #   y      = osnovna črta besedila
 #   line_x0, x_end = začetek in konec črte
 #   line_y = višina črte
-REF_W, REF_H = 1748, 1240
+REF_W, REF_H = 2000, 905
 FIELDS = {
-    "za":       {"x": 268,  "y": 688, "line_x0": 166,  "x_end": 1575, "line_y": 703},
-    "vrednost": {"x": 440,  "y": 826, "line_x0": 170,  "x_end": 872,  "line_y": 840},
-    "veljaven": {"x": 1328, "y": 830, "line_x0": 1003, "x_end": 1580, "line_y": 842},
-    "stevilka": {"x": 540,  "y": 968, "line_x0": 170,  "x_end": 1580, "line_y": 983},
+    "za":       {"x": 552,  "y": 498, "line_x0": 483,  "x_end": 1508, "line_y": 512},
+    "vrednost": {"x": 682,  "y": 599, "line_x0": 487,  "x_end": 998,  "line_y": 613},
+    "veljaven": {"x": 1333, "y": 606, "line_x0": 1093, "x_end": 1514, "line_y": 614},
+    "stevilka": {"x": 755,  "y": 709, "line_x0": 487,  "x_end": 1514, "line_y": 717},
 }
-FONT_SIZE_REF = 46   # velikost pisave pri širini 1748 px (enaka kot napisi)
-LABEL_GAP_REF = 28   # razmik med napisom (npr. "ZA:") in vpisanim besedilom
-LABEL_MAX_GAP_REF = 45  # največji presledek znotraj napisa (med besedami)
+FONT_SIZE_REF = 34   # velikost pisave pri širini 2000 px (enaka kot napisi)
+LABEL_GAP_REF = 20   # razmik med napisom (npr. "ZA:") in vpisanim besedilom
+LABEL_MAX_GAP_REF = 33  # največji presledek znotraj napisa (med besedami)
+BAND_TOP_REF = 55       # zaznavanje napisa: od toliko px nad črto ...
+BAND_BOTTOM_REF = 4     # ... do toliko px nad črto
 
-# A4 pokončno, bon = polovica lista (210 x 148,5 mm)
+# A4 pokončno, bon = tretjina lista (210 x 99 mm)
 PAGE_W, PAGE_H = A4
-HALF_H = PAGE_H / 2
+SLOT_H = PAGE_H / 3
+POSITIONS = ["Zgornja tretjina", "Srednja tretjina", "Spodnja tretjina"]
 
 
 # ---------------------------------------------------------------------------
@@ -117,8 +120,8 @@ def detect_text_start(gray, f, sx, sy):
     Tako besedilo pravilno sede na črto v vsakem jeziku.
     """
     h, w = gray.shape
-    y0 = max(0, int((f["line_y"] - 75) * sy))
-    y1 = int((f["line_y"] - 8) * sy)
+    y0 = max(0, int((f["line_y"] - BAND_TOP_REF) * sy))
+    y1 = int((f["line_y"] - BAND_BOTTOM_REF) * sy)
     x0 = max(0, int((f["line_x0"] - 10) * sx))
     x1 = min(w, int(f["x_end"] * sx))
     band = gray[y0:y1, x0:x1]
@@ -136,7 +139,7 @@ def detect_text_start(gray, f, sx, sy):
     label_end = x0 + label_end
     start = label_end + LABEL_GAP_REF * sx
     # varovalo: napis ne sme pojesti skoraj cele črte
-    if start > (f["x_end"] * sx) - 80 * sx:
+    if start > (f["x_end"] * sx) - 60 * sx:
         return None
     return start
 
@@ -176,37 +179,31 @@ def dashed_line(c, x1, y1, x2, y2):
     c.restoreState()
 
 
-def draw_cut_marks(c, top_half):
-    """Črtkane črte za rezanje okoli bona."""
-    y0 = HALF_H if top_half else 0
-    y1 = PAGE_H if top_half else HALF_H
-    cut_y = HALF_H
-    dashed_line(c, 0, cut_y, PAGE_W, cut_y)
+def draw_cut_marks(c, slot):
+    """Črtkane črte za rezanje okoli bona (slot 0 = zgoraj, 1 = sredina, 2 = spodaj)."""
+    y_bottom = PAGE_H - (slot + 1) * SLOT_H
+    y_top = y_bottom + SLOT_H
     inset = 0.5 * mm
-    dashed_line(c, inset, y0, inset, y1)
-    dashed_line(c, PAGE_W - inset, y0, PAGE_W - inset, y1)
-    edge_y = (PAGE_H - inset) if top_half else inset
-    dashed_line(c, 0, edge_y, PAGE_W, edge_y)
-    c.saveState()
-    c.setFillColorRGB(0.45, 0.45, 0.45)
-    c.setFont("Helvetica", 7)
-    label_y = cut_y - 10 if top_half else cut_y + 4
-    c.drawString(8 * mm, label_y, "")
-    c.restoreState()
+    # zgornji in spodnji rob bona (ob robu lista malo zamaknjeno, da se vidi)
+    dashed_line(c, 0, min(y_top, PAGE_H - inset), PAGE_W, min(y_top, PAGE_H - inset))
+    dashed_line(c, 0, max(y_bottom, inset), PAGE_W, max(y_bottom, inset))
+    # levi in desni rob
+    dashed_line(c, inset, y_bottom, inset, y_top)
+    dashed_line(c, PAGE_W - inset, y_bottom, PAGE_W - inset, y_top)
 
 
-def place_image(c, img, top_half, rotate180=False):
-    """Postavi sliko bona na zgornjo/spodnjo polovico A4, brez spreminjanja razmerja."""
+def place_image(c, img, slot, rotate180=False):
+    """Postavi sliko bona v izbrano tretjino A4 (210 x 99 mm), brez spreminjanja razmerja."""
     if rotate180:
         img = img.rotate(180)
     ratio = img.width / img.height
     w, h = PAGE_W, PAGE_W / ratio
-    if h > HALF_H:
-        h = HALF_H
-        w = HALF_H * ratio
+    if h > SLOT_H:
+        h = SLOT_H
+        w = SLOT_H * ratio
     x = (PAGE_W - w) / 2
-    y_base = HALF_H if top_half else 0
-    y = y_base + (HALF_H - h) / 2
+    y_base = PAGE_H - (slot + 1) * SLOT_H
+    y = y_base + (SLOT_H - h) / 2
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     buf.seek(0)
@@ -216,24 +213,25 @@ def place_image(c, img, top_half, rotate180=False):
 def build_pdf(front, back, position, flip):
     """
     Stran 1: prva stran bona. Stran 2: zadnja stran točno za njo.
-    - Obračanje po daljši stranici: zadnja stran je na isti polovici lista.
-    - Obračanje po krajši stranici: zadnja stran je na nasprotni polovici, zasukana za 180°.
+    - Obračanje po daljši stranici: zadnja stran je v isti tretjini lista.
+    - Obračanje po krajši stranici: zadnja stran je v nasprotni tretjini, zasukana za 180°.
     """
-    top = position == "Zgornja polovica"
+    slot = POSITIONS.index(position)
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4)
     c.setTitle("Darilni bon - Adria Resort Ankaran")
 
-    place_image(c, front, top_half=top)
-    draw_cut_marks(c, top_half=top)
+    place_image(c, front, slot)
+    draw_cut_marks(c, slot)
     c.showPage()
 
     if flip == "Po daljši stranici (privzeto)":
-        place_image(c, back, top_half=top)
-        draw_cut_marks(c, top_half=top)
+        place_image(c, back, slot)
+        draw_cut_marks(c, slot)
     else:
-        place_image(c, back, top_half=not top, rotate180=True)
-        draw_cut_marks(c, top_half=not top)
+        back_slot = 2 - slot
+        place_image(c, back, back_slot, rotate180=True)
+        draw_cut_marks(c, back_slot)
     c.showPage()
     c.save()
     buf.seek(0)
@@ -286,7 +284,7 @@ with st.form("bon_form"):
     stevilka = st.text_input("ŠTEVILKA BONA:", placeholder="npr. 2026-001")
 
     with st.expander("Nastavitve tiskanja"):
-        position = st.radio("Kje na listu A4 naj bo bon?", ["Zgornja polovica", "Spodnja polovica"], horizontal=True)
+        position = st.radio("Kje na listu A4 naj bo bon?", POSITIONS, horizontal=True)
         flip = st.radio(
             "Obojestranski tisk – obračanje lista",
             ["Po daljši stranici (privzeto)", "Po krajši stranici"],
